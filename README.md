@@ -208,4 +208,4 @@ docker compose down -v  # データも削除
 sh scripts/check.sh
 ```
 
-Git追跡対象の秘密ファイル、`latest` タグ、JSON/TOML構文、シェルスクリプト構文、Compose展開を検査します。CIでも同じスクリプトを実行します。
+Git追跡対象の秘密ファイル、`latest` タグ、JSON/TOML構文、シェルスクリプト構文、Compose展開を検査します。
