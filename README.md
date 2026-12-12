@@ -46,10 +46,10 @@ MQTTアカウントは保守しやすさのため固定名にしています。
 
 | アカウント | 権限 |
 |---|---|
-| `device01` | `test01/#` へpublishのみ |
-| `telegraf` | `test01/#` をsubscribeのみ |
+| `device01` | `<table>/#` へpublishのみ |
+| `telegraf` | `<table>/#` をsubscribeのみ |
 
-機器を増やす場合は、`mosquitto/config/acl` に機器ごとのユーザーとトピックを追加し、パスワードファイルにも同じユーザーを追加してください。全機器で1アカウントを共有しないでください。
+機器を増やす場合は、`mosquitto/config/acl` に機器ごとのユーザーとトピックを追加し、パスワードファイルにも同じユーザーを追加してください。全機器で1アカウントを共有しないでください。既定の `device01` は任意の `<table>/#` へpublishできるため、認証済み機器が新しいテーブルを作れます。本番では機器ごとに `topic write test01/#` のように担当系統へ絞ってください。
 
 パスワードファイルを作成します。
 
@@ -84,7 +84,9 @@ docker compose exec mosquitto mosquitto_pub \
   -m '{"meter01":101.2,"meter02":0.45,"meter03":12.3,"meter04":55}'
 ```
 
-想定JSONは数値フィールドを持つオブジェクトです。`meter01`〜`meter04`、`humidity`、`temperature`、`meter` は、整数表記で送られてもTelegrafでfloatへ変換します。
+トピックの先頭要素がテーブル名になります。たとえば `test01/room1` は `public.test01`、`test02/room1` は `public.test02` に保存され、完全なトピックは `topic` 列に残ります。先頭要素は英字または `_` で始まる英数字と `_` のみ、最大63文字です。
+
+想定JSONは数値フィールドを持つオブジェクトです。新しいJSON項目が来ると、Telegrafが対象テーブルへ列を追加します。`meter01`〜`meter04`、`humidity`、`temperature`、`meter` は、整数表記で送られてもTelegrafでfloatへ変換します。
 
 `TrigTime` は現時点では文字列として保存します。DBの `time` はTelegrafの受信時刻です。機器時刻を正とする場合は、機器側の時刻形式とタイムゾーンを決めたうえで、TelegrafのJSON timestamp解析を追加してください。
 
