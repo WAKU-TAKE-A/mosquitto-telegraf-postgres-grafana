@@ -1,0 +1,7 @@
+# One example device account. Add one user per device in passwd and ACL.
+user device01
+topic write test01/#
+
+# Telegraf may only subscribe to the telemetry topics.
+user telegraf
+topic read test01/#
