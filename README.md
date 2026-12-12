@@ -88,7 +88,7 @@ docker compose exec mosquitto mosquitto_pub \
 
 想定JSONは数値フィールドを持つオブジェクトです。新しいJSON項目が来ると、Telegrafが対象テーブルへ列を追加します。`meter01`〜`meter04`、`humidity`、`temperature`、`meter` は、整数表記で送られてもTelegrafでfloatへ変換します。
 
-`TrigTime` は現時点では文字列として保存します。DBの `time` はTelegrafの受信時刻です。機器時刻を正とする場合は、機器側の時刻形式とタイムゾーンを決めたうえで、TelegrafのJSON timestamp解析を追加してください。
+`trigger_time` は現時点では文字列として保存します。DBの `time` はTelegrafの受信時刻です。機器時刻を正とする場合は、機器側の時刻形式とタイムゾーンを決めたうえで、TelegrafのJSON timestamp解析を追加してください。
 
 DB確認:
 
