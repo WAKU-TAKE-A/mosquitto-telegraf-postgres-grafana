@@ -1,7 +1,8 @@
-# Accidental database / log / cache files
-*.db
-*.sqlite
-*.sqlite3
+.env
+mosquitto/config/passwd
+mosquitto/config/certs/
+backups/
+*.dump
 *.log
 __pycache__/
 *.pyc

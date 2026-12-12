@@ -1,25 +1,54 @@
+name: ${COMPOSE_PROJECT_NAME:-iot-stack}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-common: &common
+  restart: unless-stopped
+  logging: *default-logging
+  security_opt:
+    - no-new-privileges:true
+
 services:
   mosquitto:
-    image: eclipse-mosquitto:2
-    restart: unless-stopped
+    <<: *common
+    image: eclipse-mosquitto:2.1.4-alpine
+    environment:
+      TZ: ${TZ:-Asia/Tokyo}
     ports:
-      - "1884:1883"
+      # Default is loopback only. Set MQTT_BIND_ADDRESS to a LAN address
+      # (or 0.0.0.0) only when external devices must connect.
+      - "${MQTT_BIND_ADDRESS:-127.0.0.1}:1884:1883"
     volumes:
       - ./mosquitto/config:/mosquitto/config:ro
       - mosquitto_data:/mosquitto/data
-      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1883"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   postgres:
-    image: timescale/timescaledb:latest-pg16
-    restart: unless-stopped
+    <<: *common
+    image: timescale/timescaledb:2.31.2-pg16
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Tokyo}
+      PGTZ: ${TZ:-Asia/Tokyo}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Used only by the first-boot init script to create least-privilege roles.
+      TELEGRAF_DB_PASSWORD: ${TELEGRAF_DB_PASSWORD:?Set TELEGRAF_DB_PASSWORD in .env}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Set GRAFANA_DB_PASSWORD in .env}
     ports:
-      - "5433:5432"
+      - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/roles.sql:/opt/stack/roles.sql:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -29,47 +58,60 @@ services:
       retries: 20
 
   telegraf:
-    image: telegraf:latest
-    restart: unless-stopped
+    <<: *common
+    image: telegraf:1.40.3
     depends_on:
       mosquitto:
-        condition: service_started
+        condition: service_healthy
       postgres:
         condition: service_healthy
     environment:
-      MQTT_USER: ${MQTT_USER}
-      MQTT_PASSWORD: ${MQTT_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Tokyo}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      MQTT_TELEGRAF_PASSWORD: ${MQTT_TELEGRAF_PASSWORD:?Set MQTT_TELEGRAF_PASSWORD in .env}
+      TELEGRAF_DB_PASSWORD: ${TELEGRAF_DB_PASSWORD:?Set TELEGRAF_DB_PASSWORD in .env}
     ports:
-      - "8093:8092/udp"
-      - "8126:8125/udp"
-      - "8095:8094/tcp"
+      # These inputs have no authentication. Keep them on loopback unless
+      # the network itself is trusted and firewalled.
+      - "${TELEGRAF_BIND_ADDRESS:-127.0.0.1}:8093:8092/udp"
+      - "${TELEGRAF_BIND_ADDRESS:-127.0.0.1}:8126:8125/udp"
+      - "${TELEGRAF_BIND_ADDRESS:-127.0.0.1}:8095:8094/tcp"
     volumes:
       - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      - telegraf_data:/var/lib/telegraf
+    healthcheck:
+      test: ["CMD-SHELL", "pidof telegraf >/dev/null"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
 
   grafana:
-    image: grafana/grafana:latest
-    restart: unless-stopped
+    <<: *common
+    image: grafana/grafana:13.4.0
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - "3001:3000"
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
-
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Tokyo}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER in .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Set GRAFANA_DB_PASSWORD in .env}
+    ports:
+      - "${GRAFANA_BIND_ADDRESS:-127.0.0.1}:3001:3000"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
 volumes:
   mosquitto_data:
-  mosquitto_log:
   postgres_data:
+  telegraf_data:
   grafana_data:

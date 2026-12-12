@@ -1,0 +1,9 @@
+# The first topic segment becomes the PostgreSQL table name.
+# Add one user per device in passwd and ACL, and narrow each device to its
+# own topic prefix in production (for example: topic write test01/#).
+user device01
+topic write +/#
+
+# Telegraf may only subscribe; it cannot publish.
+user telegraf
+topic read +/#
